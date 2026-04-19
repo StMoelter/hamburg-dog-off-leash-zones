@@ -3,11 +3,13 @@ import L from 'leaflet'
 import { MapView } from './components/MapView'
 import { SearchBar } from './components/SearchBar'
 import { MapControls } from './components/MapControls'
+import { LayerToggle } from './components/LayerToggle'
 import { LoadingOverlay } from './components/LoadingOverlay'
 import { ErrorBanner } from './components/ErrorBanner'
 import { useHundeauslaufzonen } from './hooks/useHundeauslaufzonen'
 import { useGeolocation } from './hooks/useGeolocation'
 import type { HundeauslaufzonenFC } from './types/geojson'
+import type { LayerMode } from './components/LayerToggle'
 import './App.css'
 
 function filterZones(
@@ -28,7 +30,8 @@ function filterZones(
 }
 
 export default function App() {
-  const { data, loading, error: dataError } = useHundeauslaufzonen()
+  const p9 = useHundeauslaufzonen('9')
+  const p8 = useHundeauslaufzonen('8')
   const {
     position,
     tracking,
@@ -37,13 +40,15 @@ export default function App() {
     toggleTracking,
   } = useGeolocation()
   const [filterText, setFilterText] = useState('')
+  const [layerMode, setLayerMode] = useState<LayerMode>('both')
   const [dismissedError, setDismissedError] = useState(false)
   const mapRef = useRef<L.Map | null>(null)
 
-  const filteredData = useMemo(
-    () => filterZones(data, filterText),
-    [data, filterText]
-  )
+  const filteredP9 = useMemo(() => filterZones(p9.data, filterText), [p9.data, filterText])
+  const filteredP8 = useMemo(() => filterZones(p8.data, filterText), [p8.data, filterText])
+
+  const activeP9 = layerMode !== 'p8' ? filteredP9 : null
+  const activeP8 = layerMode !== 'p9' ? filteredP8 : null
 
   const handleLocate = useCallback(() => {
     locate()
@@ -53,14 +58,21 @@ export default function App() {
   }, [locate, position])
 
   const handleFitAll = useCallback(() => {
-    if (!filteredData || !mapRef.current) return
-    const bounds = L.geoJSON(filteredData).getBounds()
+    if (!mapRef.current) return
+    const combined = [activeP9, activeP8].filter(Boolean) as HundeauslaufzonenFC[]
+    if (combined.length === 0) return
+    const allFeatures = combined.flatMap((fc) => fc.features)
+    if (allFeatures.length === 0) return
+    const merged: HundeauslaufzonenFC = { type: 'FeatureCollection', features: allFeatures }
+    const bounds = L.geoJSON(merged).getBounds()
     if (bounds.isValid()) {
       mapRef.current.fitBounds(bounds, { padding: [20, 20] })
     }
-  }, [filteredData])
+  }, [activeP9, activeP8])
 
-  const visibleError = dismissedError ? null : (dataError ?? geoError)
+  const loading = p9.loading || p8.loading
+  const dataError = [p9.error, p8.error].filter(Boolean).join(' ')
+  const visibleError = dismissedError ? null : (dataError || geoError || null)
 
   return (
     <div className="app">
@@ -72,8 +84,10 @@ export default function App() {
         />
       )}
       <SearchBar value={filterText} onChange={setFilterText} />
+      <LayerToggle mode={layerMode} onChange={setLayerMode} />
       <MapView
-        data={filteredData}
+        p9data={activeP9}
+        p8data={activeP8}
         userPosition={position}
         mapRef={mapRef}
       />

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { fetchHundeauslaufzonen, getCachedData } from '../lib/api'
+import { fetchZones, getCached } from '../lib/api'
 import type { HundeauslaufzonenFC } from '../types/geojson'
 
 interface UseHundeauslaufzonenResult {
@@ -8,21 +8,23 @@ interface UseHundeauslaufzonenResult {
   error: string | null
 }
 
-export function useHundeauslaufzonen(): UseHundeauslaufzonenResult {
+export function useHundeauslaufzonen(paragraf: '8' | '9'): UseHundeauslaufzonenResult {
   const [data, setData] = useState<HundeauslaufzonenFC | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
+    setLoading(true)
+    setError(null)
 
-    fetchHundeauslaufzonen()
+    fetchZones(paragraf)
       .then((fc) => {
         if (!cancelled) setData(fc)
       })
       .catch((err: unknown) => {
         if (cancelled) return
-        const cached = getCachedData()
+        const cached = getCached(paragraf)
         if (cached) {
           setData(cached)
           setError('Offline \u2013 zeige zwischengespeicherte Daten.')
@@ -37,7 +39,7 @@ export function useHundeauslaufzonen(): UseHundeauslaufzonenResult {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [paragraf])
 
   return { data, loading, error }
 }
